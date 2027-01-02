@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, type CSSProperties } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
 import { ArrowRight, Users, Boxes, Briefcase, CheckCircle2 } from "lucide-react";
 
 // --------------------------------------------------
@@ -39,228 +46,294 @@ const tile = {
 };
 
 // --------------------------------------------------
-// PIXEL AURORA background
+// GLASS BACKGROUND
 //
 // Tune korar jonno:
-//   CELL   -> pixel gulor majhe doori (beshi = boro grid)
-//   SIZE   -> ekta pixel er size (CELL er theke choto hobe)
-//   PEAK   -> pixel kototuku spasto (light / dark)
-//   RADIUS -> mouse er kache koto dur porjonto jwole
+//   GLASS array  -> prottek kach-er shape er jaygay (wrap), depth (mouse e koto sore),
+//                   dur (float speed, second), delay, r0/r1 (ghurano)
+//   BLOBS        -> pichoner halka rong (alpha bariye/komiye dekho)
+//   .hg-sheen    -> CSS e 14s = alo-r rekha koto dhire jay
 // --------------------------------------------------
-const CELL = 16;
-const SIZE = 11;
-const PEAK_LIGHT = 0.42;
-const PEAK_DARK = 0.6;
-const RADIUS = 150;
-const LEVELS = 20;
+type GlassKind = "orb" | "pane" | "lens" | "pill";
 
-function smoothstep(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
+const GLASS: {
+  kind: GlassKind;
+  wrap: string;
+  depth: number;
+  dur: number;
+  delay: number;
+  r0: number;
+  r1: number;
+}[] = [
+  {
+    kind: "orb",
+    wrap: "hidden lg:block left-[41%] top-[7%] h-[150px] w-[150px] xl:h-[190px] xl:w-[190px]",
+    depth: 70,
+    dur: 9,
+    delay: 0,
+    r0: 0,
+    r1: 0,
+  },
+  {
+    kind: "pane",
+    wrap: "left-[2%] top-[74%] h-[76px] w-[76px] lg:top-[70%] lg:h-[120px] lg:w-[120px]",
+    depth: -50,
+    dur: 11,
+    delay: 1.5,
+    r0: 14,
+    r1: 22,
+  },
+  {
+    kind: "lens",
+    wrap: "right-[1%] top-[9%] h-[84px] w-[84px] lg:h-[130px] lg:w-[130px]",
+    depth: 90,
+    dur: 10,
+    delay: 0.8,
+    r0: 0,
+    r1: 0,
+  },
+  {
+    kind: "orb",
+    wrap: "hidden md:block left-[44%] bottom-[7%] h-[58px] w-[58px] lg:h-[76px] lg:w-[76px]",
+    depth: -80,
+    dur: 8,
+    delay: 2.2,
+    r0: 0,
+    r1: 0,
+  },
+  {
+    kind: "pill",
+    wrap: "hidden md:block right-[3%] bottom-[5%] h-[54px] w-[190px] lg:h-[64px] lg:w-[230px]",
+    depth: 60,
+    dur: 12,
+    delay: 3,
+    r0: -12,
+    r1: -7,
+  },
+];
 
-function PixelAurora() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+const BLOBS = [
+  {
+    cls: "hg-blob-a -left-[12%] -top-[8%] h-[620px] w-[620px]",
+    bg: "radial-gradient(circle, rgba(56,189,248,0.26) 0%, rgba(56,189,248,0) 68%)",
+  },
+  {
+    cls: "hg-blob-b -right-[10%] -top-[10%] h-[520px] w-[520px]",
+    bg: "radial-gradient(circle, rgba(34,211,238,0.20) 0%, rgba(34,211,238,0) 68%)",
+  },
+  {
+    cls: "hg-blob-c -bottom-[14%] -right-[8%] h-[640px] w-[640px]",
+    bg: "radial-gradient(circle, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0) 68%)",
+  },
+  {
+    cls: "hg-blob-d -bottom-[10%] -left-[10%] h-[460px] w-[460px]",
+    bg: "radial-gradient(circle, rgba(125,211,252,0.24) 0%, rgba(125,211,252,0) 68%)",
+  },
+];
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const parent = canvas?.parentElement;
-    if (!canvas || !parent) return;
+const GLASS_CSS = `
+  @keyframes hgFloat {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r0, 0deg)); }
+    50%      { transform: translate3d(0, -14px, 0) rotate(var(--r1, 0deg)); }
+  }
+  @keyframes hgDriftA {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(50px, 36px, 0) scale(1.08); }
+  }
+  @keyframes hgDriftB {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(-46px, 30px, 0) scale(1.06); }
+  }
+  @keyframes hgDriftC {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(-40px, -34px, 0) scale(1.08); }
+  }
+  @keyframes hgDriftD {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(44px, -28px, 0) scale(1.06); }
+  }
+  @keyframes hgSheen {
+    0%        { transform: translateX(-130%) skewX(-18deg); }
+    55%, 100% { transform: translateX(400%) skewX(-18deg); }
+  }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  .hg-blob-a { animation: hgDriftA 24s ease-in-out infinite; }
+  .hg-blob-b { animation: hgDriftB 28s ease-in-out infinite; }
+  .hg-blob-c { animation: hgDriftC 26s ease-in-out infinite; }
+  .hg-blob-d { animation: hgDriftD 30s ease-in-out infinite; }
 
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  .hg-sheen {
+    animation: hgSheen 14s ease-in-out infinite;
+    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0.55) 50%, transparent 100%);
+    opacity: 0.55;
+  }
 
-    let cols = 0;
-    let rows = 0;
-    let w = 0;
-    let h = 0;
-    let rnd = new Float32Array(0);
-    let weight = new Float32Array(0);
-    let raf = 0;
-    let visible = true;
-    let lastFrame = 0;
-    let lastT = 4000;
+  .hg-glass {
+    animation: hgFloat 10s ease-in-out infinite;
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    will-change: transform;
+  }
 
-    const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999 };
+  /* glossy sphere */
+  .hg-orb {
+    border-radius: 9999px;
+    background: radial-gradient(circle at 30% 24%,
+      rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.40) 20%,
+      rgba(186,230,253,0.28) 55%, rgba(56,189,248,0.22) 100%);
+    border: 1px solid rgba(255,255,255,0.85);
+    box-shadow:
+      inset -10px -14px 30px rgba(59,130,246,0.18),
+      inset 8px 10px 22px rgba(255,255,255,0.70),
+      0 26px 50px rgba(59,130,246,0.22);
+  }
 
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = parent.clientWidth;
-      h = parent.clientHeight;
+  /* frosted pane */
+  .hg-pane {
+    border-radius: 28%;
+    background: linear-gradient(145deg, rgba(255,255,255,0.70), rgba(255,255,255,0.18));
+    border: 1px solid rgba(255,255,255,0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.90),
+      0 22px 44px rgba(59,130,246,0.18);
+  }
 
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  /* thick glass ring / lens */
+  .hg-lens {
+    border-radius: 9999px;
+    background: radial-gradient(circle at 50% 50%,
+      rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.28) 100%);
+    border: 8px solid rgba(255,255,255,0.55);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.80),
+      inset 0 0 30px rgba(56,189,248,0.22),
+      0 20px 44px rgba(59,130,246,0.18);
+  }
 
-      cols = Math.ceil(w / CELL);
-      rows = Math.ceil(h / CELL);
-      rnd = new Float32Array(cols * rows);
-      weight = new Float32Array(cols * rows);
+  /* glass pill */
+  .hg-pill {
+    border-radius: 9999px;
+    background: linear-gradient(120deg, rgba(255,255,255,0.75), rgba(255,255,255,0.16));
+    border: 1px solid rgba(255,255,255,0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.90),
+      0 18px 40px rgba(59,130,246,0.16);
+  }
 
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const i = y * cols + x;
+  /* ---------- dark mode ---------- */
+  .dark .hg-sheen {
+    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%);
+    opacity: 1;
+  }
+  .dark .hg-orb {
+    background: radial-gradient(circle at 30% 24%,
+      rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.14) 22%,
+      rgba(56,189,248,0.14) 60%, rgba(56,189,248,0.10) 100%);
+    border-color: rgba(255,255,255,0.28);
+    box-shadow:
+      inset -10px -14px 30px rgba(14,165,233,0.22),
+      inset 8px 10px 22px rgba(255,255,255,0.14),
+      0 26px 50px rgba(0,0,0,0.45);
+  }
+  .dark .hg-pane,
+  .dark .hg-pill {
+    background: linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+    border-color: rgba(255,255,255,0.20);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.25),
+      0 22px 44px rgba(0,0,0,0.40);
+  }
+  .dark .hg-lens {
+    background: radial-gradient(circle at 50% 50%,
+      rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.10) 100%);
+    border-color: rgba(255,255,255,0.18);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.22),
+      inset 0 0 30px rgba(56,189,248,0.20),
+      0 20px 44px rgba(0,0,0,0.40);
+  }
 
-          // stable random per pixel
-          const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-          rnd[i] = s - Math.floor(s);
+  @media (prefers-reduced-motion: reduce) {
+    .hg-glass, .hg-sheen,
+    .hg-blob-a, .hg-blob-b, .hg-blob-c, .hg-blob-d { animation: none; }
+  }
+`;
 
-          // kothay beshi ghono hobe: upor-dane ar niche-bame
-          // (bame text er pichone kom, jate pora jay)
-          const nx = x / cols;
-          const ny = y / rows;
-          const d1 = Math.hypot((nx - 0.88) / 0.65, (ny - 0.28) / 0.95);
-          const w1 = 1 - smoothstep(0, 1, d1);
-          const d2 = Math.hypot((nx - 0.03) / 0.4, (ny - 1) / 0.5);
-          const w2 = (1 - smoothstep(0, 1, d2)) * 0.75;
-          weight[i] = Math.max(w1, w2);
-        }
-      }
-    };
-
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, w, h);
-
-      const dark = document.documentElement.classList.contains("dark");
-      const rgb = dark ? "56,189,248" : "14,165,233";
-      const peak = dark ? PEAK_DARK : PEAK_LIGHT;
-
-      // alpha level gulo age theke toiri (performance er jonno)
-      const styles: string[] = [];
-      for (let k = 0; k <= LEVELS; k++) {
-        styles.push(`rgba(${rgb},${((k / LEVELS) * peak).toFixed(3)})`);
-      }
-
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const i = y * cols + x;
-          const wgt = weight[i];
-          let a = 0;
-
-          if (wgt > 0.02) {
-            const nx = x / cols;
-            const ny = y / rows;
-
-            // dhire boye jawa wave field
-            const v =
-              (Math.sin(nx * 7 + t * 0.00035) +
-                Math.sin(ny * 6 - t * 0.00028) +
-                Math.sin((nx + ny) * 8 + t * 0.00045) +
-                Math.sin(Math.hypot(nx - 0.8, ny - 0.35) * 10 - t * 0.0006) +
-                4) /
-              8;
-
-            a = smoothstep(0.5, 0.85, v) * wgt;
-
-            // prottek pixel nijer moto halka jhilmil kore
-            a *= 0.55 + 0.45 * Math.sin(t * 0.0012 * (0.4 + rnd[i]) + rnd[i] * 40);
-          }
-
-          // mouse er kache pixel jwole othe
-          if (!reduce) {
-            const dx = x * CELL + SIZE / 2 - mouse.x;
-            const dy = y * CELL + SIZE / 2 - mouse.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < RADIUS * RADIUS) {
-              const f = 1 - Math.sqrt(d2) / RADIUS;
-              a = Math.max(a, f * f * 0.9 * (0.4 + 0.6 * rnd[i]));
-            }
-          }
-
-          const q = Math.min(LEVELS, Math.round(a * LEVELS));
-          if (q === 0) continue;
-
-          ctx.fillStyle = styles[q];
-          ctx.fillRect(x * CELL, y * CELL, SIZE, SIZE);
-        }
-      }
-    };
-
-    const loop = (t: number) => {
-      raf = requestAnimationFrame(loop);
-      if (!visible) return;
-      if (t - lastFrame < 33) return; // ~30fps
-      lastFrame = t;
-      lastT = t;
-
-      mouse.x += (mouse.tx - mouse.x) * 0.18;
-      mouse.y += (mouse.ty - mouse.y) * 0.18;
-
-      draw(t);
-    };
-
-    const onMove = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      const x = e.clientX - r.left;
-      const y = e.clientY - r.top;
-
-      if (x < 0 || y < 0 || x > r.width || y > r.height) {
-        mouse.x = mouse.tx = -9999;
-        mouse.y = mouse.ty = -9999;
-        return;
-      }
-
-      mouse.tx = x;
-      mouse.ty = y;
-      if (mouse.x < -1000) {
-        mouse.x = x;
-        mouse.y = y;
-      }
-    };
-
-    resize();
-    draw(lastT);
-
-    const ro = new ResizeObserver(() => {
-      resize();
-      draw(lastT);
-    });
-    ro.observe(parent);
-
-    // theme toggle korle color sathe sathe bodlabe
-    const mo = new MutationObserver(() => draw(lastT));
-    mo.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
-    if (!reduce) {
-      const io = new IntersectionObserver(
-        ([entry]) => {
-          visible = entry.isIntersecting;
-        },
-        { threshold: 0 }
-      );
-      io.observe(parent);
-
-      window.addEventListener("pointermove", onMove, { passive: true });
-      raf = requestAnimationFrame(loop);
-
-      return () => {
-        cancelAnimationFrame(raf);
-        window.removeEventListener("pointermove", onMove);
-        io.disconnect();
-        ro.disconnect();
-        mo.disconnect();
-      };
-    }
-
-    return () => {
-      ro.disconnect();
-      mo.disconnect();
-    };
-  }, []);
+function GlassObject({
+  kind,
+  wrap,
+  depth,
+  dur,
+  delay,
+  r0,
+  r1,
+  sx,
+  sy,
+}: (typeof GLASS)[number] & { sx: MotionValue<number>; sy: MotionValue<number> }) {
+  const x = useTransform(sx, (v) => v * depth);
+  const y = useTransform(sy, (v) => v * depth);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="absolute inset-0 h-full w-full"
-    />
+    <motion.div style={{ x, y }} className={`absolute ${wrap}`}>
+      <div
+        className={`hg-glass hg-${kind} h-full w-full`}
+        style={
+          {
+            "--r0": `${r0}deg`,
+            "--r1": `${r1}deg`,
+            animationDuration: `${dur}s`,
+            animationDelay: `-${delay}s`,
+          } as CSSProperties
+        }
+      />
+    </motion.div>
+  );
+}
+
+function GlassBackground() {
+  const reduce = !!useReducedMotion();
+
+  // mouse parallax (-0.5 .. 0.5)
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 60, damping: 18 });
+  const sy = useSpring(my, { stiffness: 60, damping: 18 });
+
+  useEffect(() => {
+    if (reduce) return;
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      mx.set(e.clientX / window.innerWidth - 0.5);
+      my.set(e.clientY / window.innerHeight - 0.5);
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [reduce, mx, my]);
+
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* soft aurora */}
+      {BLOBS.map((b) => (
+        <div
+          key={b.cls}
+          className={`absolute rounded-full ${b.cls}`}
+          style={{ background: b.bg }}
+        />
+      ))}
+
+      {/* light sheen (kach-er upor alo) */}
+      <div className="hg-sheen absolute inset-y-0 left-0 w-[32%]" />
+
+      {/* glass shapes */}
+      {GLASS.map((g, i) => (
+        <GlassObject key={i} {...g} sx={sx} sy={sy} />
+      ))}
+
+      {/* niche fade, next section er sathe mishe jay */}
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-white to-transparent dark:from-[#050b16]" />
+    </div>
   );
 }
 
@@ -376,34 +449,10 @@ export function HeroSection() {
 
   return (
     <section className="relative min-h-screen overflow-hidden bg-white pt-28 pb-16 dark:bg-[#050b16] lg:pt-32 lg:pb-20">
-      {/* ---------------- Background ---------------- */}
-      <div className="pointer-events-none absolute inset-0">
-        {/* glows */}
-        <div
-          className="absolute -left-[10%] top-[5%] h-[560px] w-[560px] rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(56,189,248,0.20) 0%, rgba(56,189,248,0) 70%)",
-          }}
-        />
-        <div
-          className="absolute -right-[8%] bottom-[-5%] h-[620px] w-[620px] rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(59,130,246,0.18) 0%, rgba(59,130,246,0) 70%)",
-          }}
-        />
-        <div
-          className="absolute left-[38%] top-[25%] h-[360px] w-[360px] rounded-full"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(34,211,238,0.12) 0%, rgba(34,211,238,0) 70%)",
-          }}
-        />
+      <style>{GLASS_CSS}</style>
 
-        {/* Pixel Aurora (grid er bodole) */}
-        <PixelAurora />
-      </div>
+      {/* ---------------- Background (Glass) ---------------- */}
+      <GlassBackground />
 
       <div className="relative z-10 mx-auto grid w-full max-w-[1400px] items-center gap-14 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10 lg:px-12">
         {/* ================= LEFT ================= */}
