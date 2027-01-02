@@ -1,61 +1,31 @@
-import { Metadata } from 'next';
+import type { Metadata } from "next";
+import { PAGE_URL, SITE_URL } from "@/lib/metaMarketingData";
+
+const TITLE = "Meta Marketing & Facebook Ads in Bangladesh | Pixel & Code";
+const DESCRIPTION =
+  "Facebook and Instagram ads in Bangladesh for leads, sales and brand awareness, with pixel tracking, retargeting and clear reports. Get a free consultation.";
+const OG_IMAGE = `${SITE_URL}/facebookadscampaign.jpeg`;
 
 export const metadata: Metadata = {
-  title: 'Meta Marketing & Facebook Ads Services in Bangladesh | Pixel & Code',
-  description: 'Professional meta marketing services in Bangladesh. Facebook ads, Instagram ads, lead generation, brand awareness campaigns, conversion optimization, retargeting. Grow your business with targeted advertising and expert campaign management.',
-  keywords: [
-    // English
-    'meta marketing bangladesh',
-    'facebook ads bangladesh',
-    'instagram ads',
-    'facebook advertising',
-    'social media advertising',
-    'facebook marketing',
-    'instagram marketing',
-    'facebook lead generation',
-    'facebook campaign management',
-    'meta ads manager',
-    'facebook pixel setup',
-    'conversion tracking',
-    'retargeting campaigns',
-    'lookalike audience',
-    'social media marketing',
-    
-    // Bangla
-    'মেটা মার্কেটিং',
-    'ফেসবুক বিজ্ঞাপন',
-    'ফেসবুক মার্কেটিং',
-    'ইন্সটাগ্রাম বিজ্ঞাপন',
-    'সোশ্যাল মিডিয়া মার্কেটিং',
-  ],
-  
+  // absolute: root layout er title template thakleo duibar "| Pixel & Code" hobe na
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
+  alternates: { canonical: PAGE_URL },
+  robots: { index: true, follow: true },
   openGraph: {
-    title: 'Meta Marketing & Facebook Ads | Pixel & Code',
-    description: 'Professional Facebook and Instagram advertising services. Lead generation and brand awareness.',
-    url: 'https://pixelandcode.agency/meta-marketing',
-    type: 'website',
-    locale: 'bn_BD',
-    siteName: 'Pixel & Code',
-    images: [{
-      url: 'https://pixelandcode.agency/og-meta-marketing.jpg',
-      width: 1200,
-      height: 630,
-    }],
+    type: "website",
+    url: PAGE_URL,
+    siteName: "Pixel & Code",
+    locale: "en_US",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ url: OG_IMAGE, alt: "Meta marketing by Pixel & Code" }],
   },
-  
   twitter: {
-    card: 'summary_large_image',
-    title: 'Meta Marketing Services | Pixel & Code',
-    images: ['https://pixelandcode.agency/og-meta-marketing.jpg'],
-  },
-  
-  alternates: {
-    canonical: 'https://pixelandcode.agency/meta-marketing',
-  },
-  
-  robots: {
-    index: true,
-    follow: true,
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [OG_IMAGE],
   },
 };
 
